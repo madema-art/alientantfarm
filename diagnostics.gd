@@ -1,5 +1,7 @@
 extends Node
 ## Timing observer. No simulation state or clock changes.
+signal finished(code:int)
+
 const INTERVAL_US := 1_000_000
 const DURATION_US := 60 * INTERVAL_US
 
@@ -44,7 +46,7 @@ func begin_benchmark() -> void:
 	_csv = FileAccess.open("user://benchmark-%sZ.csv" % stamp, FileAccess.WRITE)
 	if not _csv:
 		push_error("Cannot open benchmark CSV: %s" % error_string(FileAccess.get_open_error()))
-		get_tree().quit(1)
+		finished.emit(1)
 		return
 	_csv.store_csv_line(["elapsed_s", "width", "height", "population", "frames", "fps",
 		"frame_ms", "viewport_cpu_ms", "viewport_gpu_ms", "steps_s", "sim_ms_step",
@@ -101,12 +103,12 @@ func sample(_delta: float, population: int, steps: int, sim_usec: int) -> void:
 		if is_finite(gpu) and gpu > 0.0:
 			_gpu += gpu
 			_gpu_samples += 1
-	var finished := _csv != null and now - _start >= DURATION_US
-	if finished or now - _window >= INTERVAL_US:
+	var complete := _csv != null and now - _start >= DURATION_US
+	if complete or now - _window >= INTERVAL_US:
 		_report(now, population)
 		_window = now
 		_reset_window()
-	if finished:
+	if complete:
 		_finish(now - _start)
 
 
@@ -146,7 +148,7 @@ func _report(now: int, population: int) -> void:
 		_csv.flush()
 		if _csv.get_error() != OK:
 			push_error("Benchmark CSV write failed")
-			get_tree().quit(1)
+			finished.emit(1)
 
 
 func _finish(duration: int) -> void:
@@ -157,4 +159,5 @@ func _finish(duration: int) -> void:
 		duration / 1e6, n, n * 1e6 / duration, _frames[ceili(n * 0.95) - 1],
 		_frames[ceili(n * 0.99) - 1], _total_steps * 1e6 / duration])
 	print("CSV: ", _csv.get_path_absolute())
-	get_tree().quit()
+	_csv = null
+	finished.emit(0)

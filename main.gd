@@ -60,6 +60,7 @@ func _ready() -> void:
 		add_child(node)
 	sound.levels(volumes[0],volumes[1],volumes[2])
 	lens.update_view(1.0,world,true,1.0)
+	diagnostics.finished.connect(_exit_game)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud.game = self
