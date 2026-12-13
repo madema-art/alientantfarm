@@ -119,7 +119,8 @@ func _mib(bytes: float) -> String:
 
 
 func _report(now: int, population: int) -> void:
-	var size := get_viewport().get_texture().get_size()
+	# ViewportTexture.get_size applies the canvas stretch a second time in 4.7.2.
+	var size := get_window().size
 	var seconds := (now - _window) / 1e6
 	var fps := _window_frames / seconds
 	var steps_s := _steps / seconds

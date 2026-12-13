@@ -5,7 +5,7 @@ const Terrain := preload("res://view/terrain.gd")
 const SPEEDS := [0,1,2,5,10]
 const NAMES := ["Nacre","Vesper","Lumen","Tethys","Mirage","Orison"]
 const POWERS := ["Observe","Bloom","Eclipse","Chorus","Prism","Arrival"]
-const PREFS := "user://preferences.cfg"
+var prefs_path := "user://preferences.cfg"
 
 var world := World.new()
 var vault := preload("res://vault.gd").new()
@@ -49,7 +49,7 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	ephemeral = "--smoke" in args or "--benchmark" in args or "--capture" in args
 	if not ephemeral:
-		settings.load(PREFS)
+		settings.load(prefs_path)
 		for i in 3:
 			volumes[i] = settings.get_value("mix",str(i),volumes[i])
 		if settings.get_value("display","fullscreen",OS.get_name()=="Windows"):
@@ -151,7 +151,7 @@ func _open(i:int, fresh:bool=false) -> void:
 
 func _persist() -> void:
 	if not ephemeral:
-		settings.save(PREFS)
+		settings.save(prefs_path)
 
 func _page(next:String) -> void:
 	previous_page = page

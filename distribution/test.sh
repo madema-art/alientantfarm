@@ -12,3 +12,5 @@ grep -Eq "\b[1-9][0-9]* checks .* 0 failed" "$log"
 check --max-fps 60 --script res://audio/check.gd
 check -- --smoke
 grep -Fq "Smoke checks passed" "$log"
+check --script res://tests/player.gd
+grep -Fq 'save/load passed' "$log"
