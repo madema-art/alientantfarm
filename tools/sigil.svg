@@ -1,0 +1,17 @@
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="deep" x2="0%" y2="100%"><stop stop-color="#24445d"/><stop offset=".75" stop-color="#06111c"/></linearGradient>
+<linearGradient id="wing" x2="44%" y2="100%"><stop stop-color="#e5ffdc"/><stop offset=".55" stop-color="#69f4d1"/><stop offset="1" stop-color="#138aa4"/></linearGradient>
+<linearGradient id="light" x2="0%" y2="100%"><stop stop-color="#fff3b9"/><stop offset="1" stop-color="#ff7566"/></linearGradient>
+<g id="half">
+<path fill="url(#wing)" d="M253 240C189 131 105 164 60 98Q52 250 183 278Q101 298 105 388Q196 383 239 316Z"/>
+<path fill="#12344c" d="M223 263Q127 163 87 152Q119 268 223 263M207 297Q145 305 130 362Q185 351 207 297"/>
+<path fill="url(#light)" d="M191 247Q158 202 120 186Q137 243 191 247M170 428Q228 411 236 343Q162 384 170 428"/>
+<path fill="none" stroke="#ffe9aa" stroke-width="10" d="M243 231Q227 125 156 88"/>
+<circle cx="155" cy="88" r="16" fill="#ffe9aa"/>
+</g></defs>
+<circle cx="256" cy="256" r="249" fill="url(#deep)" stroke="#ffdaa0" stroke-width="10"/>
+<use href="#half" xlink:href="#half" xmlns:xlink="http://www.w3.org/1999/xlink"/>
+<use transform="translate(512) scale(-1 1)" href="#half" xlink:href="#half" xmlns:xlink="http://www.w3.org/1999/xlink"/>
+<path fill="url(#light)" d="M256 46Q263 112 306 124Q260 135 256 200Q251 135 206 124Q250 112 256 46M256 214Q300 259 256 362Q212 259 256 214M256 386L273 426L256 473L239 426Z"/>
+</svg>
