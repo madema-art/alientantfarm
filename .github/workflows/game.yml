@@ -1,0 +1,90 @@
+name: Alien Ant Farm
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install verified Godot editor
+        run: |
+          bash distribution/setup.sh editor
+          echo "${XDG_CACHE_HOME:-$HOME/.cache}/aaf" >> "$GITHUB_PATH"
+      - name: Validate assets
+        run: python3 distribution/verify.py
+      - name: Import, test simulation and audio, then smoke-test the game
+        run: bash distribution/test.sh
+      - name: Export Windows x64 and validate the release pack
+        if: github.event_name != 'pull_request'
+        run: bash distribution/build.sh "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: Windows-x64
+          path: ${{ runner.temp }}/release/*
+          if-no-files-found: error
+          compression-level: 0
+
+  windows:
+    needs: validate
+    if: github.event_name != 'pull_request'
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Windows-x64
+      - name: Test installation, desktop shortcuts, reinstall and headless executable
+        shell: powershell
+        run: |
+          $name = 'AlienAntFarm-Windows-x64.zip'
+          if ((Get-FileHash $name).Hash -ne (Get-Content "$name.sha256").Split(' ')[0]) {
+              throw 'Archive checksum mismatch'
+          }
+          Expand-Archive $name -DestinationPath game
+          $game = Join-Path $env:RUNNER_TEMP 'Alien Ant Farm'
+          & .\game\Install.ps1 -Destination $game
+          $desktop = [Environment]::GetFolderPath('DesktopDirectory')
+          $shortcut = Join-Path $desktop 'Alien Ant Farm.lnk'
+          $exe = Join-Path $game 'AlienAntFarm.exe'
+          $shell = New-Object -ComObject WScript.Shell
+          if (!(Test-Path $shortcut) -or $shell.CreateShortcut($shortcut).TargetPath -ne $exe) {
+              throw 'Invalid shortcut'
+          }
+          if (!(Test-Path (Join-Path $desktop 'Start-AlienAntFarm.bat'))) { throw 'Missing launcher' }
+          & .\distribution\check-update.ps1 -Package $name -Destination $game
+          $process = Start-Process $exe -ArgumentList '--headless','--','--smoke' -PassThru
+          if (!$process.WaitForExit(90000) -or $process.ExitCode -ne 0) { throw 'Smoke test failed' }
+
+  draft:
+    needs: windows
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Windows-x64
+      - name: Prepare a draft for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sha256sum -c AlienAntFarm-Windows-x64.zip.sha256
+          gh release create "$GITHUB_REF_NAME" AlienAntFarm-Windows-x64.zip{,.sha256} \
+            --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes
