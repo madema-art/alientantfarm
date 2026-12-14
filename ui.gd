@@ -121,7 +121,7 @@ func _title() -> void:
 	_button(x-157,y+137,314,"Worlds","slots",false,49)
 	_button(x-157,y+198,314,"Settings","options",false,49)
 	_button(x-157,y+259,314,"Exit","quit",false,49)
-	_text(34,size.y-28,"K I N S H I P      /      0.2.0",14,SOFT)
+	_text(34,size.y-28,"K I N S H I P      /      0.2.1",14,SOFT)
 
 func _diamond(p:Vector2,r:float,c:Color) -> void:
 	draw_colored_polygon(PackedVector2Array([p+Vector2.UP*r,p+Vector2.RIGHT*r,p+Vector2.DOWN*r,p+Vector2.LEFT*r]),c)

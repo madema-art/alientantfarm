@@ -23,6 +23,14 @@ mv "$game/AlienAntFarm.x86_64" "$temp/"
 cp art/icon.ico "$game/AlienAntFarm.ico"
 cp "$cache"/{LICENSE,COPYRIGHT}.txt art/*OFL*.txt "$game/"
 cp distribution/windows/* "$game/"
+version=$(sed -n 's/^config\/version="\([^"]*\)"/\1/p' project.godot)
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+echo "$version" > "$game/version.txt"
+# Only tag jobs produce candidates for automatic installation.
+if [[ "${GITHUB_REF_TYPE:-}" == tag ]]; then
+    [[ "$GITHUB_REF_NAME" == "v$version" && "$GITHUB_EVENT_NAME" == push ]]
+    git rev-parse HEAD > "$game/stable.txt"
+fi
 sed -i 's/\r\?$/\r/' "$game/"*.bat
 name=AlienAntFarm-Windows-x64.zip
 (

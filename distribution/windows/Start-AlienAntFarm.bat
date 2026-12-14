@@ -1,2 +1,2 @@
 @echo off
-start "" /D "%~dp0" "%~dp0AlienAntFarm.exe" %*
+start "" /min powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "%~dp0Launch.ps1"

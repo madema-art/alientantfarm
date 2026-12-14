@@ -1,7 +1,2 @@
 @echo off
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Update.ps1"
-if errorlevel 1 (
-  pause
-  exit /b 1
-)
-pause
+start "" /min powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "%~dp0Launch.ps1"
