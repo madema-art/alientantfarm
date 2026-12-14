@@ -1,0 +1,71 @@
+name: Published Windows updater
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - name: Fetch latest stable and verify published checksum
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ github.event.release.tag_name }}
+        run: |
+          $tag = gh release view -R $env:GITHUB_REPOSITORY --json tagName --jq .tagName
+          if (!$tag -or ($env:EXPECTED -and $tag -ne $env:EXPECTED)) { throw 'Unexpected latest tag' }
+          $zip = 'AlienAntFarm-Windows-x64.zip'
+          gh release download $tag -R $env:GITHUB_REPOSITORY -p "$zip*"
+          if ((Get-FileHash $zip).Hash -ne (Get-Content "$zip.sha256").Split(' ')[0]) { throw 'Bad checksum' }
+          Expand-Archive $zip game
+          if ("v$(Get-Content game\version.txt)" -ne $tag) { throw 'Wrong version' }
+      - name: Run desktop shortcut with a simulated older version and real GitHub download
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'Alien Ant Farm'
+          & .\game\Install.ps1 -Destination $root
+          $desktop = [Environment]::GetFolderPath('DesktopDirectory')
+          $shortcut = Join-Path $desktop 'Alien Ant Farm.lnk'
+          $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+          if ($link.Arguments -notlike "*$root\Launch.ps1*" -or $link.IconLocation -notlike '*AlienAntFarm.ico*') {
+              throw 'Unexpected shortcut'
+          }
+          Set-Content "$root\version.txt" '0.0.0' -Encoding Ascii
+          Start-Process -FilePath $shortcut
+          $pointer = "$root\active.txt"
+          for ($i=0; $i -lt 150 -and !(Test-Path $pointer); $i++) { Start-Sleep 1 }
+          $active = Join-Path $root (Get-Content $pointer -ErrorAction Stop)
+          foreach ($file in Get-ChildItem game -File) {
+              if ((Get-FileHash $file.FullName).Hash -ne (Get-FileHash "$active\$($file.Name)").Hash) {
+                  throw "Installed file mismatch: $file"
+              }
+          }
+          Write-Host 'Live update activated and all installed bytes verified'
+          # The hosted desktop has no guaranteed OpenGL support.
+          Start-Sleep 4
+          Get-Process AlienAntFarm -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 2
+          function Test-Launch {
+              $state = @{started=$false}
+              function Start-Process($FilePath,$WorkingDirectory) {
+                  if ($FilePath -ne "$active\AlienAntFarm.exe") { throw 'Wrong selection' }
+                  $p = Microsoft.PowerShell.Management\Start-Process $FilePath -WorkingDirectory $WorkingDirectory -ArgumentList '--headless','--','--smoke' -PassThru
+                  $state.started = $p.WaitForExit(90000) -and $p.ExitCode -eq 0
+              }
+              & "$root\Launch.ps1"
+              if (!$state.started -or (Join-Path $root (Get-Content $pointer)) -ne $active) { throw 'Launch failed' }
+          }
+          Test-Launch
+          Write-Host 'Current build retained'
+          function Invoke-RestMethod { throw 'Simulated outage' }
+          Test-Launch
+          Write-Host 'Offline headless launch passed'
