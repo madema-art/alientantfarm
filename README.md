@@ -1,8 +1,10 @@
 # Alien Ant Farm
 
-**Kinship · 0.2.0** is a single-player artificial-life sandbox for Windows x64. Enter a world and give it a little time. No tasks are required. The title scene is a separate live world.
+**Kinship · 0.2.1** is a single-player artificial-life sandbox for Windows x64. Enter a world and give it a little time. No tasks are required. The title scene is a separate live world.
 
 ## Play
+
+After installing 0.2.1 once, use the desktop shortcut for automatic stable updates. See [release requirements and recovery](docs/windows.md).
 
 Extract the Windows package and run **Install.bat**. It installs to `D:\Alien Ant Farm` and creates a desktop shortcut. See [installation and updates](docs/windows.md) for other locations, verification, private downloads and save backups.
 

@@ -6,9 +6,6 @@ $fixture = Join-Path $env:RUNNER_TEMP 'candidate'
 Expand-Archive -LiteralPath $Package -DestinationPath $fixture
 $payload = "$fixture.zip"
 $sha = 'a' * 40
-$script:downloads = 0
-$script:checks = 0
-$script:started = ''
 $script:mode = 'offline'
 $script:tag = 'v4.0.0'
 $save = Join-Path $env:APPDATA 'Godot\app_userdata\Alien Ant Farm'
@@ -21,8 +18,8 @@ foreach ($file in 'habitat-4.aaf','habitat-4.aaf.bak','habitat-4.aaf.v1','prefer
 # Replace only the network transport in this disposable installation.
 @'
 function Receive-Package($id,$path) {
-    $script:unused = 0
     $record.downloads++
+    if ($mode -eq 'development') { Copy-Item $Package $path; return }
     if ($mode -eq 'failure') { throw 'Disconnected' }
     Copy-Item $payload $path
 }
@@ -47,6 +44,7 @@ function Invoke-RestMethod($Uri,$Headers,$TimeoutSec,$MaximumRedirection) {
     $record.checks++
     if ($mode -eq 'offline') { throw 'Offline' }
     $digest = (Get-FileHash $payload).Hash
+    if ($mode -eq 'development') { $digest = (Get-FileHash $Package).Hash }
     if ($mode -eq 'bad') { $digest = '0'*64 }
     return @{draft=($mode -eq 'draft'); prerelease=($mode -eq 'preview'); published_at='today'
         tag_name=$tag; assets=@(@{id=1;name='AlienAntFarm-Windows-x64.zip';state='uploaded';digest="sha256:$digest"})}
@@ -77,8 +75,10 @@ $tag='v0.0.1'
 Run-Case older $Destination
 if ($record.downloads) { throw 'Unexpected download' }
 $tag='v4.0.0'
-foreach ($scenario in 'failure','bad','broken','rollback') {
+foreach ($scenario in 'development','failure','bad','broken','rollback') {
+    $before = $record.downloads
     Run-Case $scenario $Destination
+    if ($record.downloads -ne $before+1) { throw "Did not exercise $scenario" }
     if (Test-Path $pointer) { throw 'Replaced valid version' }
 }
 # Interrupted extraction and pointer write must be invisible to startup.
@@ -99,6 +99,13 @@ Prepare-Payload
 $second = Join-Path $Destination ([IO.File]::ReadAllText($pointer))
 if ($first -eq $second -or $record.started -ne $second) { throw 'Second update failed' }
 Run-Case offline $second
+# An interrupted later install must retain the last successful update, not revert to the bootstrap.
+Set-Content "$orphan.tmp" $orphan
+Copy-Item "$first\AlienAntFarm.pck" $orphan
+Run-Case offline $second
+if ([IO.File]::ReadAllText("$Destination\previous.txt") -ne (Split-Path $first -Leaf)) {
+    throw 'Lost previous build pointer'
+}
 foreach ($file in 'habitat-4.aaf','habitat-4.aaf.bak','habitat-4.aaf.v1','preferences.cfg') {
     if ([IO.File]::ReadAllText("$save\$file") -ne "preserve-$file") { throw 'Changed player data' }
 }
