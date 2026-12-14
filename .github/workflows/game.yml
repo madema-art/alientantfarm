@@ -62,7 +62,8 @@ jobs:
           $shortcut = Join-Path $desktop 'Alien Ant Farm.lnk'
           $exe = Join-Path $game 'AlienAntFarm.exe'
           $shell = New-Object -ComObject WScript.Shell
-          if (!(Test-Path $shortcut) -or $shell.CreateShortcut($shortcut).TargetPath -ne $exe) {
+          if (!(Test-Path $shortcut) -or $shell.CreateShortcut($shortcut).Arguments -notlike '*Launch.ps1*' -or
+              $shell.CreateShortcut($shortcut).IconLocation -notlike '*AlienAntFarm.ico*') {
               throw 'Invalid shortcut'
           }
           if (!(Test-Path (Join-Path $desktop 'Start-AlienAntFarm.bat'))) { throw 'Missing launcher' }
@@ -85,6 +86,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq .status)
+          [[ "$status" == identical || "$status" == ahead ]]
           sha256sum -c AlienAntFarm-Windows-x64.zip.sha256
           gh release create "$GITHUB_REF_NAME" AlienAntFarm-Windows-x64.zip{,.sha256} \
             --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes
