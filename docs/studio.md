@@ -1,4 +1,4 @@
-# First Light engineering notes
+# Kinship engineering notes
 
 ## Runtime
 
@@ -7,6 +7,12 @@ The root scene composes a simulation, presentation, input mapping and a save vau
 Terrain uses a shared analytic height function. All worlds share the same geographic relief. Their populations and resource distributions vary with seed. Individual movement runs on the tangent plane with a circular coastal constraint. The view batches bodies by inherited morphology and distance. It tiers shape detail independently of simulation and drives animation from behavior. An additional instanced contact pass grounds silhouettes. Vegetation, water and sky have separate shaders. Measure the cost of the grass and shadow passes before increasing density.
 
 World files in Godot user data start with AAFW, a little-endian 32-bit schema version and a SHA-256 digest of a Godot Variant payload. Version 1 includes simulation RNG state, ancestry, history, selected view and pins. Object instantiation is disabled during decoding. The digest detects corruption and is not an authenticity guarantee. Treat saves as local user data. The vault verifies a temporary write, rotates the prior readable file and replaces it. On load it falls back to the backup if the primary is unreadable. New schemas should validate and migrate old payloads in memory before writing, preserving an original backup. There is no legacy format preceding version 1. Settings live in a separate ConfigFile.
+
+## Version 2 migration
+
+The vault accepts versions 1 and 2 and writes version 2. On first load the simulation assigns the extra aptitudes from an independent seeded generator. Historical samples retain their original traits. New community and vocabulary records start empty. The normal save path preserves a separate .aaf.v1 file if a valid old slot or backup is present and no such file exists. Keep that file separate from the normal .bak rotation. A version 1 build cannot read the new format.
+
+The compressed fixture in tests/fixtures was written by First Light commit 7358c2d at tick 400 of seed 3141, with a pinned founder and a camera target. It contains no player data. The migration check verifies identity, the original genes, RNG continuity across a second save, slot restoration and the two backup paths.
 
 ## Workstreams
 

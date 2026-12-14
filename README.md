@@ -1,6 +1,6 @@
 # Alien Ant Farm
 
-**First Light · 0.1.0** is a single-player artificial-life sandbox for Windows x64. Enter a world and give it a little time. No tasks are required. The title scene is a separate live world.
+**Kinship · 0.2.0** is a single-player artificial-life sandbox for Windows x64. Enter a world and give it a little time. No tasks are required. The title scene is a separate live world.
 
 ## Play
 
@@ -9,6 +9,9 @@ Extract the Windows package and run **Install.bat**. It installs to `D:\Alien An
 Use **F1** or **Menu → Controls** for the field guide. **H** hides the interface and **Esc** brings it back. On Xbox use **View** to hide and **B** to return. **F11** toggles fullscreen. **F5** saves. The game also saves every 90 seconds in play, on world changes and on normal exit. Worlds continue in the background during active play. Menus suspend the current world. There is no offline time jump.
 
 The **Worlds** menu offers six independent slots. **Create** starts a new world. **Fork** copies the current world into an empty slot and continues there. **Reset** requires confirmation. Each world keeps one recovery copy. Keep separate backups before experimenting with new versions.
+
+**Upgrading from First Light**
+Close the old build and run the extracted Kinship installer in the same location. Existing worlds gain the new abilities as soon as they resume. Your first save keeps an extra copy of the original slot. Use the new build for further play. For observation tools, open the journal with **Tab** or **Y** and try **Towns** and **Voices**. Press **V** to go directly to Towns.
 
 ## Development
 
