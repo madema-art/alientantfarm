@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Keep the previous verified file until a complete replacement is on disk.
-const VERSION := 1
+const VERSION := 2
 const LIMIT := 32 * 1024 * 1024
 var root := "user://"
 
@@ -21,8 +21,8 @@ func _read(path:String) -> Dictionary:
 	if file.get_buffer(4).get_string_from_ascii() != "AAFW":
 		return {}
 	var version := file.get_32()
-	if version != VERSION:
-		return {} # Dispatch future migrations here, before passing to the simulation.
+	if version not in [1, VERSION]:
+		return {}
 	var checksum := file.get_buffer(32)
 	var payload := file.get_buffer(file.get_length() - 40)
 	if checksum != _digest(payload):
@@ -55,6 +55,16 @@ func write(slot:int, snapshot:Dictionary) -> bool:
 	file.close()
 	if _read(tmp).is_empty():
 		return false
+	# Preserve a separate pre-upgrade copy past later .bak rotations.
+	if not FileAccess.file_exists(path+".v1"):
+		for candidate in [path,path+".bak"]:
+			var previous := FileAccess.open(candidate,FileAccess.READ)
+			if previous and previous.get_length()>40:
+				previous.seek(4)
+				if previous.get_32()==1 and not _read(candidate).is_empty():
+					if DirAccess.copy_absolute(candidate,path+".v1")!=OK:
+						return false
+					break
 	if not _read(path).is_empty():
 		if DirAccess.rename_absolute(path,path+".bak") != OK:
 			return false

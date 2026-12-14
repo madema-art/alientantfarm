@@ -19,6 +19,13 @@ const ONSET := ["A", "Bel", "Cal", "Da", "Eh", "Fin", "Gi", "Hel", "Io", "Ji", "
 const STEM := ["li", "ro", "ni", "na", "a", "lo", "si", "ru", "mo", "ti", "ve", "za", "ai", "yu", "la", "fo"]
 const CODA := ["i", "s", "th", "h", "n", "ll", "a", "r", "o", "el", "u", "m", "x", "en", "d", "ei"]
 
+var towns := preload("res://sim/civilization.gd").new()
+var speech := preload("res://sim/speech.gd").new()
+var sites := []
+var founded := 0
+var calls := 0
+var understood := 0
+var phrases := []
 var tick := 0
 var seed_id := 0
 var births := 0
@@ -38,6 +45,11 @@ var _herds := {}
 
 
 func setup(world_seed: int) -> void:
+	sites = []
+	founded = 0
+	phrases = []
+	calls = 0
+	understood = 0
 	seed_id = world_seed
 	_rng.seed = world_seed
 	tick = 0
@@ -89,7 +101,7 @@ func _founder(pos: Vector2) -> void:
 	var diet := _rng.randf()
 	var genes := [fposmod(diet * 0.64 + _rng.randf_range(-0.12, 0.12), 1.0),
 		_rng.randf(), _rng.randf(), _rng.randf(), diet,
-		clampf(_temperature(pos) + _rng.randf_range(-0.3, 0.3), 0.0, 1.0)]
+		clampf(_temperature(pos) + _rng.randf_range(-0.3, 0.3), 0.0, 1.0),_rng.randf(),_rng.randf()]
 	var c := _spawn(pos, genes, [], 0)
 	c.age = _rng.randf_range(6, 82)
 	c.energy = _rng.randf_range(0.36, 0.85)
@@ -106,6 +118,9 @@ func _spawn(pos: Vector2, genes: Array, parents: Array, generation: int) -> Dict
 		"genes": genes, "state": "exploring", "bond": 0, "ready": tick,
 		"memory": -1, "taste": genes[DIET], "call": 0, "mutant": false,
 		"fear": 0, "lifespan": _rng.randf_range(151, 218) + genes[SIZE] * 42.0}
+	var family := []
+	for id in parents: family.append(_alive[id])
+	towns.initiate(c,family,self)
 	creatures.append(c)
 	_alive[c.id] = c
 	archive[c.id] = {"name": label, "parents": parents, "generation": generation,
@@ -145,8 +160,19 @@ func _log(message: String, id: int) -> void:
 		events.pop_front()
 
 
+func _say(c:Dictionary, topic:int, target:Vector2) -> void:
+	if tick-c.spoke < 55+(c.id%44) and not (topic==3 and c.meaning!=3): return
+	var heard:int = speech.speak(c,topic,target,_near(_herds,c.pos),tick,_rng)
+	if c.spoke!=tick: return
+	calls += 1
+	understood += heard
+	phrases.append({"word":c.said,"speaker":c.name,"id":c.id,"heard":heard,"topic":topic,"tick":tick})
+	if phrases.size()>72: phrases.pop_front()
+	if heard and understood==heard: _log("A word finds an answer",c.id)
+
+
 func _sample() -> void:
-	var means := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	var means := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	var generation := 0
 	for c in creatures:
 		generation = maxi(generation, c.generation)
@@ -177,6 +203,7 @@ func step() -> void:
 	tick += 1
 	if tick % 10 == 0:
 		_season()
+		towns.season(self)
 	_herds.clear()
 	for c in creatures:
 		_bin(_herds, c)
@@ -194,6 +221,9 @@ func step() -> void:
 		var genes: Array = c.genes
 		var exposure := absf(_temperature(c.pos) - genes[THERMAL])
 		var drain: float = 0.0053 + 0.002 * genes[SIZE] + 0.001 * genes[AGILITY] + 0.009 * exposure * exposure
+		# Specialisation costs energy even between tasks. Shelter buffers the climate.
+		drain += 0.0006*(genes[6]+genes[7])
+		if c.sheltered: drain -= 0.006*exposure*exposure + 0.0007
 		c.energy -= DT * (drain + 0.0015 * vel.length_squared())
 	for i in range(creatures.size()-1, -1, -1):
 		var c: Dictionary = creatures[i]
@@ -218,7 +248,7 @@ func _pair(a: Dictionary, b: Dictionary) -> void:
 		return
 	var genes := []
 	var scale := 0.23 if a.mutant or b.mutant else 0.043
-	for i in 6:
+	for i in a.genes.size():
 		var value: float = a.genes[i] if _rng.randf() < 0.5 else b.genes[i]
 		value += _rng.randfn(0.0, scale)
 		genes.append(fposmod(value, 1.0) if i == HUE else clampf(value, 0.0, 1.0))
@@ -299,6 +329,7 @@ func _decide(c: Dictionary) -> void:
 				mate = n
 	if not danger.is_empty() and (c.energy > 0.16 or c.fear > tick):
 		_move(c, "fleeing", pos-danger.pos, speed*1.4, avoid)
+		_say(c,1,danger.pos)
 	elif c.energy < 0.56 and not prey.is_empty() and tick >= c.fear:
 		if closest < 1.0:
 			var bite := minf(prey.energy, 0.055 + 0.11 * genes[SIZE])
@@ -315,12 +346,16 @@ func _decide(c: Dictionary) -> void:
 			friend.memory = c.memory
 			_log("%s shares a meal with %s" % [c.name, friend.name], c.id)
 		_move(c, "sharing", friend.pos-pos, speed, avoid)
+	elif c.expedition and c.energy>0.38 and towns.journey(self,c,speed,avoid):
+		return
 	elif not mate.is_empty():
 		if pos.distance_squared_to(mate.pos) < 1.5:
 			_pair(c, mate)
 		_move(c, "courting", mate.pos-pos, speed, avoid)
 	elif c.call > tick:
 		_move(c, "calling", Vector2.ZERO, 0.75, avoid)
+	elif towns.work(self,c,speed,avoid):
+		return
 	elif c.energy < 0.78 and _forage(c, speed, avoid):
 		return
 	elif (not friend.is_empty() and (c.age < MATURITY or genes[SOCIAL] > 0.32)
@@ -369,6 +404,8 @@ func _forage(c: Dictionary, speed: float, avoid: Vector2) -> bool:
 	c.memory = garden.index
 	c.taste = lerpf(c.taste, garden.nectar, 0.12)
 	_move(c, "feeding", Vector2.ZERO, 0.7, avoid)
+	towns.harvest(c,bite)
+	if garden.food>0.08 or (bite>0.10 and c.genes[SOCIAL]>0.52): _say(c,0,garden.pos)
 	return true
 
 
@@ -406,7 +443,8 @@ func dump() -> Dictionary:
 	return {"tick": tick, "seed_id": seed_id, "state": _rng.state, "births": births,
 		"deaths": deaths, "climate": climate, "last": _last_id, "record": _record,
 		"creatures": creatures, "plants": plants, "events": events,
-		"archive": archive, "samples": samples}.duplicate(true)
+		"archive": archive, "samples": samples,"sites":sites,"founded":founded,
+		"phrases":phrases,"calls":calls,"understood":understood}.duplicate(true)
 
 
 func restore(data: Dictionary) -> void:
@@ -425,6 +463,13 @@ func restore(data: Dictionary) -> void:
 	events = d.events
 	archive = d.archive
 	samples = d.samples
+	sites = d.get("sites",[])
+	founded = d.get("founded",0)
+	phrases = d.get("phrases",[])
+	calls = d.get("calls",0)
+	understood = d.get("understood",0)
+	if not d.has("sites"):
+		_migrate_first_light()
 	_alive.clear()
 	_gardens.clear()
 	_herds.clear()
@@ -432,3 +477,14 @@ func restore(data: Dictionary) -> void:
 		_alive[c.id] = c
 	for p in plants:
 		_bin(_gardens, p)
+
+# Preserve the six original loci, identities, RNG and timeline of v1 worlds.
+# Historical samples remain six-wide because new traits were never observed.
+func _migrate_first_light() -> void:
+	var traits := RandomNumberGenerator.new()
+	traits.seed = seed_id
+	for c in creatures:
+		c.genes.append(traits.randf())
+		c.genes.append(traits.randf())
+		archive[c.id].genes = c.genes
+		towns.initiate(c,[],self)
