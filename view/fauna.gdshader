@@ -18,6 +18,7 @@ const int FRILL = 6;
 const int PADDLE = 7;
 const int MOUTH = 8;
 const int STREAMER = 9;
+const int FIBRE = 10;
 
 vec3 pigment(float hue) {
 	return 0.54 + 0.43*cos(TAU*(hue + vec3(0.,.68,.34)));
@@ -25,6 +26,11 @@ vec3 pigment(float hue) {
 
 void vertex() {
 	genes = INSTANCE_CUSTOM;
+	bool carrying = genes.w>1.5;
+	if (carrying) { genes.w -= 2.0; }
+	float reach = floor(genes.x)/16.0;
+	float voice = floor(genes.z)/16.0;
+	genes.xz = fract(genes.xz);
 	tint = COLOR.rgb;
 	thermal = COLOR.a;
 	float phase = genes.z*TAU;
@@ -38,6 +44,12 @@ void vertex() {
 	int tissue = int(round(UV2.x));
 	anatomy = VERTEX;
 	signal_light = genes.w > 0.7 ? pow(0.5 + 0.5*sin(clock*8.+phase),3.) : .0;
+	if (tissue == PADDLE || tissue == FIN) {
+		VERTEX.x *= 1.0+(reach-0.5)*0.36*t;
+	}
+	if (tissue == WHISKER || tissue == LANTERN) {
+		VERTEX.y += (voice-0.5)*0.24*smoothstep(0.11,0.50,VERTEX.y);
+	}
 	if (tissue == FIN || tissue == FRILL) {
 		float flap = tissue == FIN ? sin(beats-3.*t) : sin(swing-2.*t);
 		VERTEX.x *= 1. + (thermal-.5)*.35*t;
@@ -49,8 +61,12 @@ void vertex() {
 		VERTEX.x += .048*sin(swing+side) * smoothstep(.22,.46,VERTEX.y);
 	} else if (tissue == PADDLE) {
 		float row = beats + step(.0,z-.21*t)*PI;
-		VERTEX.z += .09*cos(row) * t * pace;
-		VERTEX.y += .086*sin(row) * t;
+		if (carrying) {
+			VERTEX.z -= 0.19*t;
+		} else {
+			VERTEX.z += .09*cos(row) * t * pace;
+			VERTEX.y += .086*sin(row) * t;
+		}
 	} else if (tissue == EYE || tissue == LID) {
 		float blink = smoothstep(.016,.121,abs(fract(clock*.214+genes.z)-.5)*4.67);
 		VERTEX.y = mix(.039,VERTEX.y, .065+.935*blink);
@@ -63,6 +79,7 @@ void vertex() {
 	float wave = sin(beats-z*5.4);
 	VERTEX.x += (.128+.227*pace)*tail*wave;
 	VERTEX.y += .083*tail*sin(swing-z*4.);
+	if (tissue==FIBRE && !carrying) { VERTEX = vec3(0.0); }
 }
 
 void fragment() {
@@ -111,6 +128,9 @@ void fragment() {
 		roughness = .21;
 	} else if (tissue == LID) {
 		color = mix(tint,pearl,.72);
+	} else if (tissue == FIBRE) {
+		color = mix(vec3(1.0,0.34,0.04),pearl,0.5+0.45*cos(6.0*a+12.0*t));
+		glow = color*(0.36+pow(abs(t*2.0-1.0),3.0));
 	} else if (tissue == MOUTH) {
 		color = ink;
 	} else if (tissue == LANTERN) {

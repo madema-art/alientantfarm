@@ -26,6 +26,8 @@ var _chord := 0
 var _until_chord := 0.0
 var _until_echo := 7.0
 var _until_call := 0.55
+var _word_wait := 0.0
+var _checked_tick := -1
 var _last_clock := 0.0
 var _last_singer := -1
 var _reply := 0
@@ -129,6 +131,14 @@ func sync(creatures: Array, clock: float, climate: float, camera: Camera3D) -> v
 	if clock < _last_clock:
 		_reply = 0
 		_last_singer = -1
+		_checked_tick = -1
+		_word_wait = 0.0
+	_word_wait = maxf(0.0, _word_wait - dt)
+	if clock > _last_clock and _volumes.z > 0.0 and _word_wait <= 0.0:
+		var tick := floori(clock * 10.0)
+		if tick > _checked_tick:
+			_hear_word(creatures, camera, tick)
+			_checked_tick = tick
 	_until_call = maxf(0.0, _until_call - dt)
 	if clock > _last_clock and _volumes.z > 0.0 and _until_call <= 0.0:
 		_listen(creatures, camera)
@@ -219,10 +229,83 @@ func _listen(creatures: Array, camera: Camera3D) -> void:
 			_reply = best.bond
 			_until_call = _rng.randf_range(0.65, 1.1)
 		_last_singer = best.id
+		_word_wait = maxf(_word_wait, 0.95)
 		singer.stream = _samples[sound]
-		var timbre := 1.19 - 0.48 * float(best.genes[1]) + 0.18 * float(best.genes[2])
-		singer.pitch_scale = timbre * (0.92 + (int(best.id) % 17) * 0.01) * _rng.randf_range(0.96, 1.04)
+		singer.pitch_scale = _register(best) * _rng.randf_range(0.96, 1.04)
 		singer.volume_db = -20.0 + best.energy * 5.0
 		singer.global_position = Vector3(best.pos.x, Terrain.height(best.pos) + 0.7, best.pos.y)
 		singer.play()
+		break
+
+
+func _register(animal: Dictionary) -> float:
+	var timbre := 1.19 - 0.48 * float(animal.genes[1]) + 0.18 * float(animal.genes[2])
+	return timbre * (0.92 + (int(animal.id) % 17) * 0.01)
+
+
+# The written word is the score. Join at most two CVs on demand. There is
+# no queue, per-creature audio node or growing cache of learned words.
+func _word(word: String) -> AudioStreamWAV:
+	if word.length() not in [2, 4]:
+		return null
+	var first: AudioStreamWAV = _samples.get(word.left(2))
+	if first == null or word.length() == 2:
+		return first
+	var second: AudioStreamWAV = _samples.get(word.right(2))
+	if second == null:
+		return null
+	var data := first.data
+	data.append_array(second.data)
+	var pair := AudioStreamWAV.new()
+	pair.mix_rate = Instruments.RATE
+	pair.format = AudioStreamWAV.FORMAT_16_BITS
+	pair.data = data
+	return pair
+
+
+# At fast-forward, choose a single fresh utterance near the lens, favouring
+# central speakers. A real-time cooldown drops competing and stale speech.
+func _hear_word(creatures: Array, camera: Camera3D, tick: int) -> void:
+	_word_wait = 0.1
+	var eye := camera.global_position
+	var forward := -camera.global_basis.z
+	var best: Dictionary = {}
+	var closest := INF
+	for animal in creatures:
+		var spoke: int = animal.get("spoke", -1)
+		if spoke <= _checked_tick or spoke < tick - 5 or spoke > tick or animal.get("said", "") == "":
+			continue
+		var delta := Vector3(animal.pos.x, 0.7, animal.pos.y) - eye
+		var distance := delta.length()
+		if distance >= 16.0:
+			continue
+		var facing := forward.dot(delta) / maxf(distance, 0.01)
+		if facing < 0.55:
+			continue
+		var cost := distance + 24.0 * (1.0 - facing) + (4.0 if animal.id == _last_singer else 0.0)
+		if cost < closest:
+			best = animal
+			closest = cost
+	if best.is_empty():
+		return
+	var clip := _word(best.said)
+	if clip == null:
+		return
+	for singer in _voices:
+		if singer.playing:
+			continue
+		var aptitude := float(best.genes[7]) if best.genes.size() > 7 else 0.5
+		# Faster warnings and rounded, slower settlement calls. Aptitude
+		# stabilises pitch without changing the learned vowel sequence.
+		var inflection: float = [1.04, 1.21, 1.0, 0.90][clampi(best.get("meaning", 0), 0, 3)]
+		var wobble := lerpf(0.056, 0.008, aptitude)
+		singer.stream = clip
+		singer.pitch_scale = _register(best) * inflection * _rng.randf_range(1.0 - wobble, 1.0 + wobble)
+		singer.volume_db = -17.0 + best.energy * 3.0
+		singer.global_position = Vector3(best.pos.x, Terrain.height(best.pos) + 0.7, best.pos.y)
+		singer.play()
+		_last_singer = best.id
+		_reply = 0
+		_word_wait = _rng.randf_range(1.8, 3.6)
+		_until_call = _word_wait + _rng.randf_range(-0.3, 0.95)
 		break

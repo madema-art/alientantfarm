@@ -2,7 +2,7 @@
 ## (arc progress, polar angle), a tissue ID and left/right symmetry to the GPU.
 extends RefCounted
 
-enum { SKIN, EYE, LID, FIN, WHISKER, LANTERN, FRILL, PADDLE, MOUTH, STREAMER }
+enum { SKIN, EYE, LID, FIN, WHISKER, LANTERN, FRILL, PADDLE, MOUTH, STREAMER, FIBRE }
 var _points := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _uv := PackedVector2Array()
@@ -30,6 +30,14 @@ func build(morph: int, close: bool) -> ArrayMesh:
 		_face(side,depth,morph)
 		_fins(side,length,morph)
 		_tail(side,length,morph)
+	# A sheaf of flexible, tapered strands held across the ventral paddles.
+	for j in [-1,0,1]:
+		var fibre := []
+		for k in [-2,-1,0,1,2]:
+			var radius := 0.003 if absi(k)==2 else 0.035
+			var knot := Vector3(k*(0.262-0.03*absi(j)), -0.258*depth+0.041*k*k, -0.215+j*0.074+0.034*k*j)
+			fibre.append([knot,radius,radius])
+		_sweep(FIBRE,j,fibre,8,Vector3.UP,false)
 	if _near:
 		_sweep(MOUTH,0,[
 			[Vector3(-.062,-.056,-.589),.003,.003],

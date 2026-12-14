@@ -11,6 +11,7 @@ var world := World.new()
 var vault := preload("res://vault.gd").new()
 var lens := preload("res://view/lens.gd").new()
 var terrain := Terrain.new()
+var settlements := preload("res://view/settlements.gd").new()
 var fauna := preload("res://view/fauna.gd").new()
 var sound := preload("res://audio/sound.gd").new()
 var diagnostics := preload("res://diagnostics.gd").new()
@@ -56,7 +57,7 @@ func _ready() -> void:
 			_fullscreen(true)
 	world.setup(72817)
 	add_child(preload("res://view/atmosphere.gd").new())
-	for node in [lens,terrain,fauna,sound,diagnostics]:
+	for node in [lens,terrain,settlements,fauna,sound,diagnostics]:
 		add_child(node)
 	sound.levels(volumes[0],volumes[1],volumes[2])
 	lens.update_view(1.0,world,true,1.0)
@@ -92,7 +93,7 @@ func _save() -> bool:
 	if slot < 0 or ephemeral:
 		return true
 	save_timer = 0.0
-	if not vault.write(slot,{"world":world.dump(),"stars":stars,"keepsakes":keepsakes,"view":[lens.pivot,lens.yaw,lens.pitch,lens.target_distance,lens.subject]}):
+	if not vault.write(slot,{"world":world.dump(),"stars":stars,"keepsakes":keepsakes,"view":[lens.pivot,lens.yaw,lens.pitch,lens.target_distance,lens.subject,lens.settlement]}):
 		_toast("Save failed   /   Check storage and try again",10)
 		return false
 	return true
@@ -137,6 +138,7 @@ func _open(i:int, fresh:bool=false) -> void:
 		lens.pitch = view[2]
 		lens.target_distance = view[3]
 		lens.subject = view[4]
+		if view.size()>5: lens.settlement = view[5]
 	last_event = world.tick
 	speed = 1
 	acc = 0
@@ -244,8 +246,23 @@ func action(cmd:String) -> void:
 				keepsakes[arg] = world.archive[arg]
 			else:
 				_toast("Collection full   /   Unpin a name first")
+		"visit":
+			for site in world.sites:
+				if site.id==arg:
+					lens.release()
+					lens.pivot = site.pos
+					lens.settlement = site.id
+					lens.pitch = 0.42
+					lens.target_distance = 10.2
+					power = 0
+					_page("")
+					break
+		"towns","voices":
+			section = 3 if cmd=="towns" else 4
+			_page("journal")
 		"home": lens.overview()
 		"director":
+			lens.settlement = 0
 			lens.director = not lens.director
 			lens.cut_in = 0
 			power = 0
@@ -270,7 +287,9 @@ func cursor() -> Vector2:
 func _touch() -> void:
 	if power == 0:
 		var id := lens.pick(cursor(),world.creatures)
-		if id: _select(id)
+		var focus := lens.site_at(cursor(),world.sites)
+		if focus: action("visit:%d"%focus)
+		elif id: _select(id)
 		else: lens.release()
 	else:
 		var p := lens.ground(cursor())
@@ -353,6 +372,7 @@ func _input(e:InputEvent) -> void:
 		match e.keycode:
 			KEY_ESCAPE: action("menu")
 			KEY_TAB: action("journal")
+			KEY_V: action("towns")
 			KEY_L:
 				if lens.subject: action("family:%d"%lens.subject)
 			KEY_SLASH,KEY_F1: action("help")
@@ -407,9 +427,17 @@ func _process(delta:float) -> void:
 		lens.subject = 0
 	for id in stars:
 		if world.archive.has(id): keepsakes[id] = world.archive[id]
+	if lens.settlement:
+		var occupied := false
+		for site in world.sites:
+			if site.id==lens.settlement:
+				occupied = true
+				break
+		if not occupied: lens.settlement = 0
 	if page=="" or slot<0:
 		lens.update_view(dt,world,slot<0,alpha)
 	terrain.sync(world.plants,clock,world.climate)
+	settlements.sync(world.sites,clock,lens)
 	fauna.sync(world.creatures,alpha,clock,lens)
 	sound.sync(world.creatures,clock,world.climate,lens)
 	diagnostics.sample(delta,world.creatures.size(),steps,elapsed)
@@ -452,7 +480,7 @@ func _smoke() -> void:
 	await get_tree().process_frame
 	action("back")
 	action("journal")
-	for i in 3:
+	for i in 5:
 		action("section:%d"%i)
 		await get_tree().process_frame
 	_page("")
@@ -476,7 +504,7 @@ func _smoke() -> void:
 	_exit_game(0 if ok else 1)
 
 func _capture() -> void:
-	for frame in ["title","hud","close","island","history","menu","family"]:
+	for frame in ["title","hud","close","island","history","menu","family","village","overview","towns","voices","speaker","carrier"]:
 		match frame:
 			"hud":
 				slot = 0
@@ -488,6 +516,35 @@ func _capture() -> void:
 			"history": action("journal")
 			"menu": action("menu")
 			"family": action("family:1")
+			"village":
+				world.setup(123)
+				for i in 3000: world.step()
+				speed = 0
+				var town:Dictionary = world.sites[0]
+				for site in world.sites:
+					if site.level>town.level: town = site
+				action("visit:%d"%town.id)
+				notice_time = 0
+				last_event = world.tick
+			"overview": lens.overview()
+			"towns","voices": action(frame)
+			"carrier":
+				for i in 35:
+					var found := false
+					for c in world.creatures:
+						if c.state=="carrying":
+							_select(c.id)
+							lens.yaw = atan2(-c.vel.x,-c.vel.y)+0.52
+							lens.target_distance = 3.2
+							found = true
+							break
+					if found: break
+					world.step()
+			"speaker":
+				for c in world.creatures:
+					if c.said and world.tick-c.spoke<18:
+						_select(c.id)
+						break
 		lens.update_view(1,world,slot<0,1)
 		for i in 3: await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(OS.get_cache_dir().path_join(frame+".png"))

@@ -70,7 +70,10 @@ func sync(creatures: Array, alpha: float, clock: float, camera: Camera3D) -> voi
 		var direction := atan2(-v.x,-v.y)
 		# Preserve angular continuity at rest, bank gently on course changes
 		# and ease into feeding rather than snapping to a new pose per tick.
+		var working:bool = c.state in ["building","repairing"]
+		var speaking:bool = clock*10-c.spoke<13
 		var rest := .45 if c.state=="resting" else .638
+		if working: rest = 0.52+0.12*sin(clock*12.0+phase)
 		var feeding := 1. if c.state=="feeding" else (.45 if c.state=="grazing" else 0.)
 		var pose: Vector4 = _poses.get(c.id,Vector4(direction if speed>.035 else phase*TAU,0.,rest,feeding))
 		var yaw := pose.x
@@ -88,8 +91,9 @@ func sync(creatures: Array, alpha: float, clock: float, camera: Camera3D) -> voi
 		var h := int(hue)
 		var pigment: Color = PALETTE[h%8].lerp(PALETTE[(h+1)%8],hue-h)
 		var action := pose.w*.5
-		if c.state in ["sharing", "courting", "calling"]:
+		if speaking or working or c.state in ["sharing", "courting", "calling"]:
 			action = 1.
+		if c.state in ["carrying","settling"] and c.cargo>=0.25: action += 2.0
 		var stride := minf(speed*.57,1.)
 		var lift := pose.z*size
 		var body := rotation*Basis(Vector3.BACK,pose.y)
@@ -97,7 +101,11 @@ func sync(creatures: Array, alpha: float, clock: float, camera: Camera3D) -> voi
 		pigment *= .74+.4*c.energy
 		pigment.a = g[5]
 		m.set_instance_color(i,pigment)
-		m.set_instance_custom_data(i,Color(g[0],stride,phase,action))
+		# Custom data is float RGBA. Pack the inherited and animated
+		# components into separate integer and fractional parts.
+		var reach := floorf(g[6]*16.0)
+		var voice := floorf(g[7]*16.0)
+		m.set_instance_custom_data(i,Color(g[0]+reach,stride,phase+voice,action))
 		_counts[index] += 1
 		# Tangent plane for the soft contact patch on undulating terrain.
 		var dx := Terrain.height(p+Vector2(.08,0))-center.y

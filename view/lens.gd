@@ -8,6 +8,7 @@ var pitch := 0.32
 var tilt := 0.32
 var distance := 11.0
 var target_distance := 11.0
+var settlement := 0
 var subject := 0
 var director := false
 var cut_in := 0.0
@@ -20,10 +21,12 @@ func _ready() -> void:
 	current = true
 
 func release() -> void:
+	settlement = 0
 	subject = 0
 	director = false
 
 func follow(id:int) -> void:
+	settlement = 0
 	subject = id
 	target_distance = 5.2
 	pitch = 0.32
@@ -54,7 +57,7 @@ func choose(world) -> void:
 		if c.id == subject:
 			continue
 		var score := float(c.pos.distance_to(pivot)) * -0.03 + sin(c.id * 21.3 + world.tick * 0.01)
-		if c.state in ["courting","calling","sharing","fleeing","hunting"]:
+		if c.state in ["courting","calling","sharing","fleeing","hunting","settling","building"]:
 			score += 2.0
 		if score > best:
 			best = score
@@ -64,7 +67,7 @@ func choose(world) -> void:
 	cut_in = 14.0
 
 func update_view(delta:float, world, title:bool, alpha:float) -> void:
-	var lift := 0.48
+	var lift := 1.62 if settlement else 0.48
 	var smoothing := 1.0 - exp(-delta * 5.0)
 	if title:
 		title_time += delta
@@ -128,4 +131,18 @@ func pick(point:Vector2, creatures:Array) -> int:
 		if offset < radius and rank < best:
 			best = rank
 			id = c.id
+	return id
+
+# Aim for the upper storey so creatures on the court remain selectable.
+func site_at(point:Vector2,sites:Array) -> int:
+	var best := INF
+	var id := 0
+	for site in sites:
+		var p := screen_point(site.pos,0.45+site.level*0.63)
+		var d := point.distance_to(p)
+		var range_m := position.distance_to(Vector3(site.pos.x,1,site.pos.y))
+		var reach := get_viewport().get_visible_rect().size.y*0.73/maxf(1,range_m)
+		if d<best and d<maxf(17,reach):
+			id = site.id
+			best = d
 	return id
