@@ -121,6 +121,9 @@ func _lifecycle() -> void:
 			for p in w.plants:
 				_check(p.food >= 0 and p.food <= 1, "renewable resource bounds")
 	_check(w.births > 50 and w.deaths > 50 and w.creatures.size() > 20, "autonomous turnover")
+	_check(w.sites.size() > 3 and w.founded >= w.sites.size(),"pioneers founded daughter settlements")
+	_check(w.calls>0 and w.understood>0 and w.phrases.size()==72,"local communication")
+	_check(states.has_all(["carrying","building","settling"]),"cooperative work and settlement")
 	_check(w.samples.size() == 31 and w.samples.back().generation >= 3, "multigeneration history")
 	_check(states.has_all(["hunting", "fleeing", "courting", "feeding", "following"]), "social and trophic states")
 	for c in w.creatures:
@@ -131,10 +134,17 @@ func _lifecycle() -> void:
 		var b: Dictionary = w.archive[c.parents[1]]
 		_check(c.generation == maxi(a.generation, b.generation)+1, "lineage depth")
 		var deviation := 0.0
-		for i in 6:
+		_check(c.genes.size()==8,"eight inherited traits")
+		for i in 8:
 			var allele: float = c.genes[i]
 			_check(allele >= 0 and allele <= 1, "genetic bounds")
-			deviation += minf(absf(a.genes[i]-allele), absf(b.genes[i]-allele))
+			var da := absf(a.genes[i]-allele)
+			var db := absf(b.genes[i]-allele)
+			# Hue wraps around zero, unlike mass and the other bounded loci.
+			if i==Sim.HUE:
+				da = minf(da,1.0-da)
+				db = minf(db,1.0-db)
+			deviation += minf(da,db)
 		_check(deviation > 0 and deviation < 1, "offspring resemble parents with variation")
 	print("Seed 123 • 3000 ticks • born %d • lost %d • alive %d • generation %d" % [
 		w.births, w.deaths, w.creatures.size(), w.samples.back().generation])

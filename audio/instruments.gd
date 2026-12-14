@@ -13,6 +13,9 @@ static func build() -> Dictionary:
 	}
 	for call in ["peep", "trill", "croon", "alarm", "reply"]:
 		bank[call] = _call(call)
+	for consonant in ONSETS:
+		for vowel in VOWELS:
+			bank[consonant + vowel] = _syllable(consonant, vowel)
 	return bank
 
 
@@ -109,4 +112,47 @@ static func _call(shape: String) -> PackedByteArray:
 		var env := smoothstep(0.0, 0.13, x) * smoothstep(0.0, 0.52, 1.0 - x)
 		var value := sin(phase + 0.3 * sin(phase * 2.0)) * 0.53 + sin(phase * 2.0) * 0.23
 		data.encode_s16(2 * i, roundi(32767 * env * gain * value))
+	return data
+
+
+# Vowels settle on different notes and pairs of resonant harmonics. The
+# consonant shapes the initial pitch bend, air noise and throat closure.
+# Render every CV pair once. Decay to zero at each end permits arbitrary
+# syllable order without clicks or a dictionary of whole-word recordings.
+const VOWELS := {
+	"a": Vector3(329.63, 2, 4), "e": Vector3(392.00, 2, 5),
+	"i": Vector3(440.00, 1, 6), "o": Vector3(293.66, 2, 3),
+	"u": Vector3(246.94, 1, 3)
+}
+const ONSETS := {
+	"f": Vector3(0.84, 0.12, 0.15), "k": Vector3(1.45, 0.19, 0.9),
+	"l": Vector3(0.62, 0.01, 0.96), "m": Vector3(0.76, 0.00, 0.55),
+	"n": Vector3(1.13, 0.02, 0.55), "r": Vector3(1.28, 0.04, 0.87),
+	"s": Vector3(1.25, 0.17, 0.08), "t": Vector3(1.65, 0.2, 0.6),
+	"v": Vector3(0.71, 0.09, 0.46), "y": Vector3(1.49, 0.0, 1.0)
+}
+
+static func _syllable(consonant: String, vowel: String) -> PackedByteArray:
+	var note: Vector3 = VOWELS[vowel]
+	var onset: Vector3 = ONSETS[consonant]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = consonant.unicode_at(0) * 31 + vowel.unicode_at(0)
+	var stop := consonant in ["k", "t"]
+	var frames := roundi(RATE * (0.21 if stop else 0.265))
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	var phase := 0.0
+	for i in frames:
+		var x := float(i) / frames
+		var transition := smoothstep(0.0, 0.16 if stop else 0.39, x)
+		var bend := lerpf(onset.x, 1.0, transition) + 0.064 * sin(TAU * (x - 0.17))
+		phase += TAU * note.x * bend / RATE
+		var throat := lerpf(onset.z, 1.0, transition)
+		if consonant == "r":
+			throat *= 0.74 + 0.24 * sin(TAU * 6 * x)
+		var harmonics := 0.2 * sin(note.y * phase) + 0.105 * sin(note.z * phase)
+		var breath := rng.randf_range(-1, 1) * onset.y * (1.0 - transition)
+		var voice := (0.43 * sin(phase) + transition * harmonics) * throat
+		var env := smoothstep(0.0, 0.033 if stop else 0.09, x) * smoothstep(0.0, 0.35, 1.0 - x)
+		data.encode_s16(i * 2, roundi(32767.0 * env * (voice + breath)))
 	return data

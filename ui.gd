@@ -7,7 +7,8 @@ const SEA := Color("87efd9")
 const PAPER := Color("fff5df")
 const GOLD := Color("ffd794")
 const SOFT := Color("afc9d1")
-const TRAITS := ["Pigment","Size","Agility","Social","Diet","Heat"]
+const TRAITS := ["Pigment","Size","Agility","Social","Diet","Heat","Craft","Speech"]
+const TOPICS := ["Food","Danger","Build","Settle"]
 const HINTS := ["Follow a life","Feed the land","Cast a cold shadow","Draw voices together","Disturb inheritance","Welcome new life"]
 const ICON := preload("res://art/icon.png")
 var body := FontVariation.new()
@@ -120,7 +121,7 @@ func _title() -> void:
 	_button(x-157,y+137,314,"Worlds","slots",false,49)
 	_button(x-157,y+198,314,"Settings","options",false,49)
 	_button(x-157,y+259,314,"Exit","quit",false,49)
-	_text(34,size.y-28,"F I R S T   L I G H T      /      0.1.0",14,SOFT)
+	_text(34,size.y-28,"K I N S H I P      /      0.2.0",14,SOFT)
 
 func _diamond(p:Vector2,r:float,c:Color) -> void:
 	draw_colored_polygon(PackedVector2Array([p+Vector2.UP*r,p+Vector2.RIGHT*r,p+Vector2.DOWN*r,p+Vector2.LEFT*r]),c)
@@ -176,7 +177,16 @@ func _play() -> void:
 	for i in 5:
 		_button(w-479+i*68,34,62,["II","1×","2×","5×","10×"][i],"speed:%d"%i,game.speed==i)
 	_button(w-127,34,99,"Menu","menu")
-	if c: _detail(c)
+	if c:
+		_detail(c)
+	elif lens.settlement:
+		for s in sim.sites:
+			if s.id==lens.settlement:
+				_settlement(s)
+				break
+	if sim.sites:
+		_button(412,37,154,"%d towns"%sim.sites.size() if sim.sites.size()!=1 else "1 town","towns")
+	_speech(sim,lens,c)
 	_button(28,h-77,122,"Journal","journal")
 	_button(160,h-77,136,"Cinema","director",lens.director)
 	_button(w-277,h-77,123,"Overview","home")
@@ -205,22 +215,28 @@ func _ring(p:Vector2,radius:float,tint:Color) -> void:
 
 func _detail(c:Dictionary) -> void:
 	var y := 120.0
-	_panel(Rect2(28,y,322,442))
+	_panel(Rect2(28,y,322,612))
 	_text(51,y+47,c.name,36,PAPER,-1,true)
 	_button(286,y+15,44,"×","release",false,39)
 	_text(52,y+81,"%s    /    Gen %d"%[c.state.capitalize(),c.generation],18,SEA)
 	_text(52,y+117,"Energy",16,SOFT)
 	_bar(143,y+111,180,c.energy,GOLD)
 	_text(52,y+151,"%ds old     ·     %d offspring"%[c.age,c.children],17)
-	for i in 6:
+	for i in 8:
 		_text(52,y+188+26*i,TRAITS[i],15,SOFT)
 		_bar(143,y+182+26*i,180,c.genes[i])
 	var kin := []
 	for id in c.parents: kin.append(game.creature_name(id))
-	_text(52,y+353,"Parents    "+("   ·   ".join(kin) if kin else "Founder"),15,PAPER)
-	_text(52,y+379,"Bond        "+(game.creature_name(c.bond) if c.bond else "—"),15,PAPER)
-	_button(50,y+393,120,"Family","family:%d"%c.id,false,37)
-	_button(178,y+393,150,"Unpin" if c.id in game.stars else "Pin to journal","star:%d"%c.id,c.id in game.stars,37)
+	_text(52,y+403,"Parents    "+("   ·   ".join(kin) if kin else "Founder"),15,PAPER)
+	_text(52,y+429,"Bond        "+(game.creature_name(c.bond) if c.bond else "—"),15,PAPER)
+	_text(52,y+457,"Deliveries  %d    ·    Skill  %d%%"%[c.courses,roundi(100*c.skills)],16,GOLD)
+	for i in 4:
+		var x := 52+137*(i%2)
+		var yy := y+494+29*floori(i/2.0)
+		_text(x,yy,TOPICS[i],14,SOFT)
+		_text(x+60,yy,c.words[i] if c.words[i] else "—",18,SEA)
+	_button(50,y+551,120,"Family","family:%d"%c.id,false,37)
+	_button(178,y+551,150,"Unpin" if c.id in game.stars else "Pin to journal","star:%d"%c.id,c.id in game.stars,37)
 
 func _menu() -> void:
 	var wide:bool = game.page in ["journal","help","slots","family"]
@@ -282,8 +298,11 @@ func _menu() -> void:
 
 func _journal(x:float,y:float) -> void:
 	var sim = game.world
-	for i in 3:
-		_button(x+46+i*236,y+122,228,["History","Population","Pinned"][i],"section:%d"%i,game.section==i)
+	for i in 5:
+		_button(x+46+i*141,y+122,134,["History","Population","Pinned","Towns","Voices"][i],"section:%d"%i,game.section==i)
+	if game.section>=3:
+		_society(x,y,sim)
+		return
 	if game.section==1:
 		var peak := 1
 		for sample in sim.samples: peak = maxi(peak,sample.population)
@@ -298,12 +317,14 @@ func _journal(x:float,y:float) -> void:
 			draw_line(origin+a,origin+b,SEA,2,true)
 		_text(x+54,y+400,"Population    /    %s  –  %s    /    peak %d"%[game.stamp(sim.samples.front().tick),game.stamp(sim.samples.back().tick),peak],16,SOFT)
 		_text(x+54,y+441,"Average inherited traits     ·     gold marks the first sample shown",17,GOLD)
-		for i in 6:
-			var xx:float = x+54+(i%3)*235
-			var yy:float = y+480+floori(i/3.0)*55
+		for i in 8:
+			var xx:float = x+54+(i%4)*176
+			var yy:float = y+480+floori(i/4.0)*55
 			_text(xx,yy,TRAITS[i],16,SOFT)
-			_bar(xx,yy+15,180,sim.samples.back().genes[i])
-			_diamond(Vector2(xx+sim.samples.front().genes[i]*180,yy+15),5,GOLD)
+			if i < sim.samples.back().genes.size():
+				_bar(xx,yy+15,147,sim.samples.back().genes[i])
+			if i < sim.samples.front().genes.size():
+				_diamond(Vector2(xx+sim.samples.front().genes[i]*147,yy+15),5,GOLD)
 		return
 	var events:bool = game.section==0
 	var count:int = sim.events.size() if events else game.stars.size()
@@ -358,3 +379,74 @@ func _family(x:float,y:float) -> void:
 		_button(xx,yy,222,game.creature_name(child),"family:%d"%child,not sim.find_creature(child).is_empty())
 	if game.scroll>0: _button(x+45,y+522,150,"Previous","scroll:-6")
 	if game.scroll+6<game.relatives.size(): _button(x+599,y+522,150,"More","scroll:6")
+
+func _speech(sim,lens,subject:Dictionary) -> void:
+	# Caption a single nearby speaker. Keep the landscape free of labels at scale.
+	if lens.distance>18.0 or game.power: return
+	var speaker := subject
+	if not speaker:
+		var distance := 25.0
+		for c in sim.creatures:
+			if sim.tick-c.spoke>18: continue
+			var d:float = lens.pivot.distance_squared_to(c.pos)
+			if d<distance:
+				distance = d
+				speaker = c
+	if not speaker or sim.tick-speaker.spoke>22 or not speaker.said: return
+	var p:Vector2 = lens.screen_point(speaker.pos,1.64)
+	if not p.is_finite() or p.x<100 or p.x>size.x-100 or p.y<208 or p.y>size.y-140: return
+	if p.x<450 and (subject or lens.settlement): return
+	_box(Rect2(p.x-65,p.y-61,130,45),GLASS,SEA)
+	_text(p.x-65,p.y-31,"“"+speaker.said+"”",22,SEA,130)
+	_diamond(p-Vector2(0,14),4,SEA)
+
+func _settlement(site:Dictionary) -> void:
+	var sim = game.world
+	var stage:String = sim.towns.STAGES[site.level]
+	_panel(Rect2(28,120,344,373))
+	_text(51,170,site.name,40,PAPER,-1,true)
+	_button(307,136,44,"×","release",false,39)
+	_text(52,204,"%s    /    %d nearby"%[stage,site.locals],18,SEA)
+	_text(52,244,"Founded by "+site.founder,17)
+	var source := "Independent"
+	for other in sim.sites:
+		if other.id==site.parent: source = "From "+other.name
+	if site.parent and source=="Independent": source = "Origin lost"
+	_text(52,273,source+"   ·   "+game.stamp(site.founded),16,SOFT)
+	_text(52,310,"Condition",16,SOFT)
+	_bar(157,304,185,site.integrity,GOLD)
+	_text(52,338,"Stores" if site.level==3 else "Next stage",16,SOFT)
+	_bar(157,332,185,site.stores/5.0 if site.level==3 else site.progress)
+	_text(52,375,"%d deliveries"%site.workers,17)
+	_text(52,404,"Work call     "+("“"+site.word+"”" if site.word else "—"),18,GOLD)
+	_button(50,431,141,"Towns","towns")
+	_button(202,431,145,"Voices","voices")
+
+func _society(x:float,y:float,sim) -> void:
+	var towns:bool = game.section==3
+	var rows:Array = sim.sites if towns else sim.phrases
+	var count := rows.size()
+	if not count:
+		_text(x,y+342,"No settlements yet" if towns else "Listening for the first words…",22,SOFT,794)
+		return
+	var heading := "%d settlements    /    %d founded over time"%[count,sim.founded] if towns else "%d calls    /    %d correct interpretations"%[sim.calls,sim.understood]
+	_text(x+50,y+204,heading,18,GOLD)
+	for i in mini(6,count-game.scroll):
+		var r:Dictionary = rows[count-game.scroll-i-1]
+		var yy := y+225+48*i
+		if towns:
+			_text(x+51,yy+25,r.name,25,PAPER,-1,true)
+			_text(x+212,yy+25,sim.towns.STAGES[r.level],17,SEA)
+			_text(x+344,yy+25,"%d nearby"%r.locals,16,SOFT)
+			_text(x+466,yy+25,"“"+r.word+"”" if r.word else "—",18,GOLD)
+			_button(x+610,yy,130,"Visit","visit:%d"%r.id,false,36)
+		else:
+			_text(x+51,yy+25,game.stamp(r.tick),15,SOFT)
+			_text(x+151,yy+25,r.speaker,17,PAPER)
+			_text(x+277,yy+25,"“"+r.word+"”",19,SEA)
+			_text(x+374,yy+25,TOPICS[r.topic],16,SOFT)
+			_text(x+474,yy+25,"%d understood"%r.heard,15,GOLD)
+			if sim.find_creature(r.id):
+				_button(x+610,yy,130,"Follow","select:%d"%r.id,false,36)
+	if game.scroll>0: _button(x+45,y+522,150,"Newer","scroll:-6")
+	if game.scroll+6<count: _button(x+599,y+522,150,"Older","scroll:6")
